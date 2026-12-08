@@ -39,6 +39,7 @@ import {
 } from './particleTreeAddon';
 import { DEFAULT_ALBUM_PHOTOS, type AlbumPhotoItem } from './floatingAlbumAddon';
 import { SnowGlobeMagicEffects } from './magicEffectsAddon';
+import { SnowGlobeFunnyFigurines, type FigurineMode } from './funnyFigurinesAddon';
 import type { SimGestureState } from '../components/SimulatedGestureHud';
 
 export type HotspotAction =
@@ -256,6 +257,7 @@ export class SnowGlobeScene {
   private treeLightMode: TreeLightMode = 'twinkle';
   private particleTree: SnowGlobeParticleTree | null = null;
   private magicEffects: SnowGlobeMagicEffects | null = null;
+  private funnyFigurines: SnowGlobeFunnyFigurines | null = null;
   private snowShakeEnergy = 0;
   private ringShowcaseActive = false;
   private ringShowcaseBlend = 0;
@@ -468,6 +470,10 @@ export class SnowGlobeScene {
     // Magic Effects Addon (Window Aurora + Fireworks, Starlight Projection, Candle Wish Smoke & Fireflies)
     this.magicEffects = new SnowGlobeMagicEffects();
     this.scene.add(this.magicEffects.group);
+
+    // Playful Comedy Figurines Addon (Chubby Cartoon Yellow Dino duo & Penguin-Ducky duo)
+    this.funnyFigurines = new SnowGlobeFunnyFigurines();
+    this.refs.turntableGroup.add(this.funnyFigurines.group);
 
     // Apply initial iridescent crystal-prism lighting before first frame
     this.applyInteriorLighting(0);
@@ -736,6 +742,19 @@ export class SnowGlobeScene {
 
   public setTopperPhotoUrl(url: string) {
     this.particleTree?.setTopperPhotoUrl(url);
+  }
+
+  public setFigurineMode(mode: FigurineMode) {
+    if (this.refs?.coupleGroup) {
+      this.refs.coupleGroup.visible = mode === 'couple';
+    }
+    this.funnyFigurines?.setMode(mode);
+  }
+
+  public async setCustomFigurineFile(file: File) {
+    if (!this.funnyFigurines) return;
+    await this.funnyFigurines.setCustomFigurineFile(file);
+    this.setFigurineMode('custom');
   }
 
   public setCustomTreeStyle(cfg: Partial<TreeCustomConfig>) {
@@ -1429,6 +1448,9 @@ export class SnowGlobeScene {
     if (this.magicEffects) {
       this.magicEffects.update(dt, this.elapsedSec);
     }
+    if (this.funnyFigurines) {
+      this.funnyFigurines.update(dt, this.elapsedSec);
+    }
     if (this.snowShakeEnergy > 0.005) {
       this.snowShakeEnergy *= Math.exp(-1.35 * dt);
       this.domeSnowMesh.rotation.y += dt * this.snowShakeEnergy * 3.8;
@@ -1673,6 +1695,9 @@ export class SnowGlobeScene {
 
     this.controls.removeEventListener('start', this.onUserOrbitStart);
     this.controls.dispose();
+    this.particleTree?.dispose();
+    this.magicEffects?.dispose();
+    this.funnyFigurines?.dispose();
     this.gtaoPass?.dispose();
     this.composer?.dispose();
 

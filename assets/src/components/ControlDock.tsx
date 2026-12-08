@@ -28,6 +28,7 @@ import {
   type ParticleTreeMode,
   type TreeCustomConfig,
 } from '../scene/particleTreeAddon';
+import type { FigurineMode } from '../scene/funnyFigurinesAddon';
 
 type DockPanel = 'actions' | 'magic' | 'custom' | 'camera' | 'craft';
 
@@ -49,6 +50,9 @@ interface ControlDockProps {
   customTree: TreeCustomConfig;
   onUpdateCustomTree: (patch: Partial<TreeCustomConfig>) => void;
   onUploadTopperPhoto: (file: File) => void;
+  figurineMode: FigurineMode;
+  onCycleFigurineMode: () => void;
+  onUploadCustomFigurine: (file: File) => void;
   onRandomizeDualColor: () => void;
   onResetCustomTree: () => void;
   ribbonLooping: boolean;
@@ -106,6 +110,7 @@ export function ControlDock(props: ControlDockProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const albumInputRef = useRef<HTMLInputElement | null>(null);
   const topperPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const figurineFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -652,6 +657,53 @@ export function ControlDock(props: ControlDockProps) {
                       const f = e.target.files?.[0];
                       if (f) {
                         props.onUploadTopperPhoto(f);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={props.onCycleFigurineMode}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      props.figurineMode !== 'couple'
+                        ? 'border-[#ffd23f] bg-[#362b10] text-[#fff2c2]'
+                        : 'border-[#c89b54]/35 bg-[#1f1714] text-[#f2e4ce] hover:border-[#e3b978]'
+                    }`}
+                  >
+                    <span>
+                      {props.figurineMode === 'couple'
+                        ? '💑 玩偶·浪漫恋人'
+                        : props.figurineMode === 'dragon'
+                          ? '🦖 搞笑·肥肚小黄龙'
+                          : props.figurineMode === 'penguin'
+                            ? '🐧 搞笑·企鹅与鸭'
+                            : props.figurineMode === 'frog'
+                              ? '🐸 搞笑·墨镜摸鱼蛙'
+                              : props.figurineMode === 'cat'
+                                ? '🐱 搞笑·橘猫大爷'
+                                : props.figurineMode === 'panda'
+                                  ? '🐼 搞笑·吃竹胖熊猫'
+                                  : '🧸 自定义玩偶'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => figurineFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#ffd23f]/45 bg-[#2a2211] px-2.5 py-1 text-[11px] font-medium text-[#fae8b8] hover:border-[#ffe27a] whitespace-nowrap shrink-0"
+                  >
+                    <span>📤 导入角色(PNG/GLB)</span>
+                  </button>
+                  <input
+                    ref={figurineFileInputRef}
+                    type="file"
+                    accept="image/*,.glb,.gltf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        props.onUploadCustomFigurine(f);
                         e.target.value = '';
                       }
                     }}

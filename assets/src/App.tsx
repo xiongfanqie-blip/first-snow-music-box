@@ -10,6 +10,7 @@ import { GiftUnboxOverlay } from './components/GiftUnboxOverlay';
 import { SimulatedGestureHud, type SimGestureState } from './components/SimulatedGestureHud';
 import { SnowGlobeScene, type HotspotAction } from './scene/SnowGlobeScene';
 import type { ParticleTreeMode, TreeCustomConfig } from './scene/particleTreeAddon';
+import type { FigurineMode } from './scene/funnyFigurinesAddon';
 
 const DEFAULT_CUSTOM_TREE: TreeCustomConfig = {
   primaryHex: '#52d4ff',
@@ -136,6 +137,7 @@ export default function App() {
   const [ringBoxOpen, setRingBoxOpen] = useState(false);
   const [treeLightMode, setTreeLightMode] = useState<TreeLightMode>('twinkle');
   const [particleTreeMode, setParticleTreeMode] = useState<ParticleTreeMode>('ice');
+  const [figurineMode, setFigurineMode] = useState<FigurineMode>('couple');
   const [customTree, setCustomTree] = useState<TreeCustomConfig>(DEFAULT_CUSTOM_TREE);
   const [ribbonLooping, setRibbonLooping] = useState(true);
   const isRecordMode =
@@ -281,6 +283,41 @@ export default function App() {
     };
     reader.readAsDataURL(file);
   }, [handleUpdateCustomTree]);
+
+  const handleCycleFigurineMode = useCallback(() => {
+    setFigurineMode((prev) => {
+      const order: FigurineMode[] = ['couple', 'dragon', 'penguin', 'frog', 'cat', 'panda'];
+      const idx = order.indexOf(prev);
+      const next = order[(idx + 1) % order.length];
+      sceneRef.current?.setFigurineMode(next);
+      const toastMap: Record<FigurineMode, string> = {
+        couple: '💑 已切回浪漫恋人木偶',
+        dragon: '🦖 搞笑模式：肥肚小黄龙双宝上线！',
+        penguin: '🐧 搞笑模式：胖企鹅 & 竹蜻蜓小黄鸭！',
+        frog: '🐸 搞笑模式：墨镜端咖啡摸鱼蛙！',
+        cat: '🐱 搞笑模式：戴皇冠暴躁橘猫大爷！',
+        panda: '🐼 搞笑模式：抱竹笋摇摆胖熊猫！',
+        custom: '🧸 自定义导入玩偶已上线！',
+      };
+      setMagicToast(toastMap[next]);
+      window.setTimeout(() => setMagicToast(null), 2600);
+      audioRef.current?.playSnowChime();
+      return next;
+    });
+  }, []);
+
+  const handleUploadCustomFigurine = useCallback(async (file: File) => {
+    try {
+      await sceneRef.current?.setCustomFigurineFile(file);
+      setFigurineMode('custom');
+      setMagicToast(`🧸 已导入自定义角色：${file.name}`);
+      window.setTimeout(() => setMagicToast(null), 2800);
+      audioRef.current?.playSnowChime();
+    } catch {
+      setMagicToast('⚠️ 角色文件读取失败，请上传 PNG/JPG 图片或 GLB 模型');
+      window.setTimeout(() => setMagicToast(null), 2800);
+    }
+  }, []);
 
   const handleRandomizeDualColor = useCallback(() => {
     const h1 = Math.floor(Math.random() * 360);
@@ -864,6 +901,9 @@ export default function App() {
         customTree={customTree}
         onUpdateCustomTree={handleUpdateCustomTree}
         onUploadTopperPhoto={handleUploadTopperPhoto}
+        figurineMode={figurineMode}
+        onCycleFigurineMode={handleCycleFigurineMode}
+        onUploadCustomFigurine={handleUploadCustomFigurine}
         onRandomizeDualColor={handleRandomizeDualColor}
         onResetCustomTree={handleResetCustomTree}
         ribbonLooping={ribbonLooping}
