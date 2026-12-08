@@ -1,0 +1,6 @@
+{
+  "name": "初雪八音盒 · 圣诞恋人雪球",
+  "description": "写实3D圣诞手作玻璃雪球与黄铜发条八音盒，支持定制情侣铭牌、火漆情书与可分享圣诞纪念礼物。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

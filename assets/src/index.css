@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-serif: "Noto Serif SC", "Cormorant Garamond", Georgia, serif;
+    --font-sans: "Noto Sans SC", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: #0e0b0a;
+    color: #f5efe6;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars for the love letter modal */
+.letter-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.letter-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.letter-scroll::-webkit-scrollbar-thumb {
+  background: rgba(180, 146, 98, 0.35);
+  border-radius: 3px;
+}
+
+.letter-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(180, 146, 98, 0.55);
+}
