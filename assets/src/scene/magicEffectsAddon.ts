@@ -65,6 +65,9 @@ export class SnowGlobeMagicEffects {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 0 },
+        uColA: { value: new THREE.Color(0.16, 0.88, 0.66) },
+        uColB: { value: new THREE.Color(0.58, 0.26, 0.95) },
+        uColC: { value: new THREE.Color(0.95, 0.36, 0.68) },
       },
       vertexShader: /* glsl */ `
         uniform float uTime;
@@ -79,6 +82,9 @@ export class SnowGlobeMagicEffects {
       fragmentShader: /* glsl */ `
         uniform float uTime;
         uniform float uOpacity;
+        uniform vec3 uColA;
+        uniform vec3 uColB;
+        uniform vec3 uColC;
         varying vec2 vUv;
         void main() {
           if (uOpacity < 0.005) discard;
@@ -88,11 +94,8 @@ export class SnowGlobeMagicEffects {
           float vertFade = smoothstep(0.0, 0.32, vUv.y) * smoothstep(1.0, 0.25, vUv.y);
           float edgeFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
 
-          vec3 colEmerald = vec3(0.16, 0.88, 0.66);
-          vec3 colViolet  = vec3(0.58, 0.26, 0.95);
-          vec3 colPink    = vec3(0.95, 0.36, 0.68);
-          vec3 col = mix(colEmerald, colViolet, smoothstep(0.25, 0.78, vUv.y));
-          col = mix(col, colPink, pow(wave2, 2.2) * 0.45);
+          vec3 col = mix(uColA, uColB, smoothstep(0.25, 0.78, vUv.y));
+          col = mix(col, uColC, pow(wave2, 2.2) * 0.45);
 
           float a = curtains * vertFade * edgeFade * 0.55 * uOpacity;
           gl_FragColor = vec4(col * 1.25, a);
@@ -279,6 +282,21 @@ export class SnowGlobeMagicEffects {
       this.launchFirework();
       this.fireworkCooldown = 1.5;
     }
+  }
+
+  public setAuroraColors(primaryHex: string, accentHex: string) {
+    const p = new THREE.Color(primaryHex);
+    const a = new THREE.Color(accentHex);
+    const mid = p.clone().lerp(a, 0.52);
+    this.auroraMat.uniforms.uColA.value.copy(p);
+    this.auroraMat.uniforms.uColB.value.copy(mid);
+    this.auroraMat.uniforms.uColC.value.copy(a);
+  }
+
+  public resetAuroraColors() {
+    this.auroraMat.uniforms.uColA.value.setRGB(0.16, 0.88, 0.66);
+    this.auroraMat.uniforms.uColB.value.setRGB(0.58, 0.26, 0.95);
+    this.auroraMat.uniforms.uColC.value.setRGB(0.95, 0.36, 0.68);
   }
 
   public setStarProjection(enabled: boolean) {

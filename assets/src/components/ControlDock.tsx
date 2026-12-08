@@ -23,9 +23,13 @@ import type {
 } from '../utils/keepsake';
 import type { RitualModalTab } from './CoupleRitualsModal';
 
-import type { ParticleTreeMode } from '../scene/particleTreeAddon';
+import {
+  TREE_COLOR_PRESETS,
+  type ParticleTreeMode,
+  type TreeCustomConfig,
+} from '../scene/particleTreeAddon';
 
-type DockPanel = 'actions' | 'magic' | 'camera' | 'craft';
+type DockPanel = 'actions' | 'magic' | 'custom' | 'camera' | 'craft';
 
 interface ControlDockProps {
   collapsed: boolean;
@@ -41,6 +45,12 @@ interface ControlDockProps {
   onToggleTreeLights: () => void;
   particleTreeMode: ParticleTreeMode;
   onCycleParticleTree: () => void;
+  onSetParticleTreeMode: (mode: ParticleTreeMode) => void;
+  customTree: TreeCustomConfig;
+  onUpdateCustomTree: (patch: Partial<TreeCustomConfig>) => void;
+  onUploadTopperPhoto: (file: File) => void;
+  onRandomizeDualColor: () => void;
+  onResetCustomTree: () => void;
   ribbonLooping: boolean;
   onToggleRibbonLoop: () => void;
   cinemaMode: boolean;
@@ -95,6 +105,7 @@ export function ControlDock(props: ControlDockProps) {
   const [activePanel, setActivePanel] = useState<DockPanel>('actions');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const albumInputRef = useRef<HTMLInputElement | null>(null);
+  const topperPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -167,6 +178,7 @@ export function ControlDock(props: ControlDockProps) {
               [
                 { id: 'actions', label: '互动' },
                 { id: 'magic', label: '✨ 魔法特效' },
+                { id: 'custom', label: '🎨 自由定制' },
                 { id: 'camera', label: '视角与背景' },
                 { id: 'craft', label: '手作材质' },
               ] as const
@@ -503,6 +515,248 @@ export function ControlDock(props: ControlDockProps) {
                   <span>🎁 礼盒开箱</span>
                 </button>
               </>
+            )}
+
+            {activePanel === 'custom' && (
+              <div className="flex w-full flex-col gap-2 py-0.5">
+                {/* Row 1: Dual Color Pickers + Random + 6 Quick Dual-Color Presets + Topper & Aurora Sync */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#c89b54]/40 bg-[#1f1714] px-2.5 py-1 text-xs text-[#f2e4ce] hover:border-[#e3b978]">
+                    <span>主色</span>
+                    <input
+                      type="color"
+                      aria-label="圣诞树主色"
+                      value={props.customTree.primaryHex}
+                      onChange={(e) =>
+                        props.onUpdateCustomTree({
+                          primaryHex: e.target.value,
+                          accentHex: props.customTree.accentHex,
+                        })
+                      }
+                      className="h-4 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                    />
+                    <span className="font-mono text-[10px] uppercase text-[#cbbca8]">
+                      {props.customTree.primaryHex}
+                    </span>
+                  </label>
+
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#c89b54]/40 bg-[#1f1714] px-2.5 py-1 text-xs text-[#f2e4ce] hover:border-[#e3b978]">
+                    <span>副色/流光</span>
+                    <input
+                      type="color"
+                      aria-label="圣诞树副色与流光颜色"
+                      value={props.customTree.accentHex}
+                      onChange={(e) =>
+                        props.onUpdateCustomTree({
+                          primaryHex: props.customTree.primaryHex,
+                          accentHex: e.target.value,
+                        })
+                      }
+                      className="h-4 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                    />
+                    <span className="font-mono text-[10px] uppercase text-[#cbbca8]">
+                      {props.customTree.accentHex}
+                    </span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={props.onRandomizeDualColor}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#d4a853]/55 bg-[#2c2015] px-2.5 py-1 text-xs font-medium text-[#f8e6c2] transition-colors hover:border-[#f0c975] whitespace-nowrap shrink-0"
+                  >
+                    <span>🎲 随机双色</span>
+                  </button>
+
+                  <span aria-hidden="true" className="hidden h-4 w-px bg-[#c89b54]/25 sm:inline-block" />
+
+                  {TREE_COLOR_PRESETS.map((preset) => {
+                    const active =
+                      props.particleTreeMode !== 'classic' &&
+                      props.customTree.primaryHex.toLowerCase() === preset.primaryHex.toLowerCase() &&
+                      props.customTree.accentHex.toLowerCase() === preset.accentHex.toLowerCase();
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          props.onUpdateCustomTree({
+                            primaryHex: preset.primaryHex,
+                            accentHex: preset.accentHex,
+                          })
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          active
+                            ? 'border-[#f0c975] bg-[#332517] text-[#fff3d6]'
+                            : 'border-[#c89b54]/25 bg-[#1b1411] text-[#d6c7b4] hover:border-[#c89b54]/60'
+                        }`}
+                      >
+                        <span
+                          className="h-3 w-3 rounded-full border border-white/30"
+                          style={{
+                            background: `linear-gradient(135deg, ${preset.primaryHex} 50%, ${preset.accentHex} 50%)`,
+                          }}
+                          aria-hidden="true"
+                        />
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      props.onSetParticleTreeMode(
+                        props.particleTreeMode === 'classic' ? 'ice' : 'classic'
+                      )
+                    }
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      props.particleTreeMode === 'classic'
+                        ? 'border-[#7ec88a] bg-[#162d1c] text-[#e3fceb]'
+                        : 'border-[#c89b54]/25 bg-[#1b1411] text-[#d6c7b4] hover:border-[#c89b54]/60'
+                    }`}
+                  >
+                    <span>{props.particleTreeMode === 'classic' ? '🌲 当前实体松' : '🌲 切实体松'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const order = ['star', 'heart', 'photo'] as const;
+                      const next = order[(order.indexOf(props.customTree.topper) + 1) % order.length];
+                      props.onUpdateCustomTree({ topper: next });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#c89b54]/35 bg-[#1f1714] px-2.5 py-1 text-[11px] font-medium text-[#f2e4ce] hover:border-[#e3b978] whitespace-nowrap shrink-0"
+                  >
+                    <span>
+                      {props.customTree.topper === 'star'
+                        ? '⭐ 树顶·五角星'
+                        : props.customTree.topper === 'heart'
+                          ? '💖 树顶·立体爱心'
+                          : '🖼️ 树顶·照片挂坠'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => topperPhotoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#e3b978]/50 bg-[#2b1f15] px-2.5 py-1 text-[11px] font-medium text-[#fae6c2] hover:border-[#f5d590] whitespace-nowrap shrink-0"
+                  >
+                    <span>📤 上传树顶图</span>
+                  </button>
+                  <input
+                    ref={topperPhotoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        props.onUploadTopperPhoto(f);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    aria-pressed={props.customTree.syncAurora}
+                    onClick={() =>
+                      props.onUpdateCustomTree({ syncAurora: !props.customTree.syncAurora })
+                    }
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      props.customTree.syncAurora
+                        ? 'border-[#7de2ff]/70 bg-[#152d3a] text-[#e4f9ff]'
+                        : 'border-[#c89b54]/25 bg-[#1b1411] text-[#b9aa97]'
+                    }`}
+                  >
+                    <span>🌌 极光随树变色</span>
+                  </button>
+                </div>
+
+                {/* Row 2: 4 Live Fine-Tuning Sliders + Reset */}
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#d8cbb8]">
+                  <label className="inline-flex items-center gap-1.5">
+                    <span className="whitespace-nowrap">✨ 亮度</span>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={2.0}
+                      step={0.05}
+                      value={props.customTree.brightness}
+                      onChange={(e) =>
+                        props.onUpdateCustomTree({ brightness: parseFloat(e.target.value) })
+                      }
+                      className="h-1.5 w-20 accent-[#d4a853]"
+                    />
+                    <span className="w-8 font-mono text-[10px] text-[#e6c486]">
+                      {Math.round(props.customTree.brightness * 100)}%
+                    </span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-1.5">
+                    <span className="whitespace-nowrap">⚡ 流光速</span>
+                    <input
+                      type="range"
+                      min={0.25}
+                      max={2.5}
+                      step={0.05}
+                      value={props.customTree.flowSpeed}
+                      onChange={(e) =>
+                        props.onUpdateCustomTree({ flowSpeed: parseFloat(e.target.value) })
+                      }
+                      className="h-1.5 w-20 accent-[#d4a853]"
+                    />
+                    <span className="w-8 font-mono text-[10px] text-[#e6c486]">
+                      {props.customTree.flowSpeed.toFixed(1)}x
+                    </span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-1.5">
+                    <span className="whitespace-nowrap">❄️ 飘雪</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={2.0}
+                      step={0.1}
+                      value={props.customTree.snowIntensity}
+                      onChange={(e) =>
+                        props.onUpdateCustomTree({ snowIntensity: parseFloat(e.target.value) })
+                      }
+                      className="h-1.5 w-20 accent-[#d4a853]"
+                    />
+                    <span className="w-8 font-mono text-[10px] text-[#e6c486]">
+                      {Math.round(props.customTree.snowIntensity * 100)}%
+                    </span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-1.5">
+                    <span className="whitespace-nowrap">🎄 树大小</span>
+                    <input
+                      type="range"
+                      min={0.75}
+                      max={1.2}
+                      step={0.02}
+                      value={props.customTree.treeScale}
+                      onChange={(e) =>
+                        props.onUpdateCustomTree({ treeScale: parseFloat(e.target.value) })
+                      }
+                      className="h-1.5 w-20 accent-[#d4a853]"
+                    />
+                    <span className="w-8 font-mono text-[10px] text-[#e6c486]">
+                      {Math.round(props.customTree.treeScale * 100)}%
+                    </span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={props.onResetCustomTree}
+                    className="ml-auto inline-flex items-center gap-1 rounded-lg border border-[#c89b54]/30 bg-[#1f1714] px-2.5 py-1 text-[11px] font-medium text-[#cbbca8] hover:border-[#c89b54]/65 hover:text-[#f8efe0] whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <span>恢复默认</span>
+                  </button>
+                </div>
+              </div>
             )}
 
             {activePanel === 'camera' && (

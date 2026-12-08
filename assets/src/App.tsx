@@ -9,7 +9,35 @@ import { TreeMemoriesModal } from './components/TreeMemoriesModal';
 import { GiftUnboxOverlay } from './components/GiftUnboxOverlay';
 import { SimulatedGestureHud, type SimGestureState } from './components/SimulatedGestureHud';
 import { SnowGlobeScene, type HotspotAction } from './scene/SnowGlobeScene';
-import type { ParticleTreeMode } from './scene/particleTreeAddon';
+import type { ParticleTreeMode, TreeCustomConfig } from './scene/particleTreeAddon';
+
+const DEFAULT_CUSTOM_TREE: TreeCustomConfig = {
+  primaryHex: '#52d4ff',
+  accentHex: '#e6f9ff',
+  brightness: 1.0,
+  flowSpeed: 1.0,
+  treeScale: 1.0,
+  topper: 'star',
+  snowIntensity: 1.4,
+  syncAurora: true,
+};
+
+function hslToHex(h: number, s: number, l: number): string {
+  const sN = s / 100;
+  const lN = l / 100;
+  const c = (1 - Math.abs(2 * lN - 1)) * sN;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = lN - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  const toHex = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
 import {
   CandleMicBlowDetector,
   MusicBoxGestureController,
@@ -108,6 +136,7 @@ export default function App() {
   const [ringBoxOpen, setRingBoxOpen] = useState(false);
   const [treeLightMode, setTreeLightMode] = useState<TreeLightMode>('twinkle');
   const [particleTreeMode, setParticleTreeMode] = useState<ParticleTreeMode>('ice');
+  const [customTree, setCustomTree] = useState<TreeCustomConfig>(DEFAULT_CUSTOM_TREE);
   const [ribbonLooping, setRibbonLooping] = useState(true);
   const isRecordMode =
     typeof window !== 'undefined' && window.location.search.includes('record=1');
@@ -215,6 +244,59 @@ export default function App() {
     const next = order[(order.indexOf(curr) + 1) % order.length];
     setParticleTreeMode(next);
     sceneRef.current?.setParticleTreeMode(next);
+    if (next === 'ice') setCustomTree((c) => ({ ...c, primaryHex: '#52d4ff', accentHex: '#e6f9ff' }));
+    else if (next === 'pink') setCustomTree((c) => ({ ...c, primaryHex: '#ff4da2', accentHex: '#ffd1ea' }));
+    else if (next === 'gold') setCustomTree((c) => ({ ...c, primaryHex: '#ffcc52', accentHex: '#70f5c8' }));
+  }, []);
+
+  const handleSetParticleTreeMode = useCallback((mode: ParticleTreeMode) => {
+    setParticleTreeMode(mode);
+    sceneRef.current?.setParticleTreeMode(mode);
+    if (mode !== 'classic') {
+      sceneRef.current?.setCustomTreeStyle(customTree);
+    }
+    audioRef.current?.playSnowChime();
+  }, [customTree]);
+
+  const handleUpdateCustomTree = useCallback((patch: Partial<TreeCustomConfig>) => {
+    setCustomTree((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.primaryHex || patch.accentHex) {
+        setParticleTreeMode((m) => (m === 'classic' ? 'ice' : m));
+      }
+      sceneRef.current?.setCustomTreeStyle(next);
+      return next;
+    });
+  }, []);
+
+  const handleUploadTopperPhoto = useCallback((file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        sceneRef.current?.setTopperPhotoUrl(reader.result);
+        handleUpdateCustomTree({ topper: 'photo' });
+        setMagicToast('🖼️ 已更换树顶专属照片！');
+        window.setTimeout(() => setMagicToast(null), 2600);
+      }
+    };
+    reader.readAsDataURL(file);
+  }, [handleUpdateCustomTree]);
+
+  const handleRandomizeDualColor = useCallback(() => {
+    const h1 = Math.floor(Math.random() * 360);
+    const h2 = (h1 + 95 + Math.floor(Math.random() * 110)) % 360;
+    const primaryHex = hslToHex(h1, 88, 60);
+    const accentHex = hslToHex(h2, 92, 74);
+    handleUpdateCustomTree({ primaryHex, accentHex });
+    audioRef.current?.playSnowChime();
+  }, [handleUpdateCustomTree]);
+
+  const handleResetCustomTree = useCallback(() => {
+    setCustomTree(DEFAULT_CUSTOM_TREE);
+    setParticleTreeMode('ice');
+    sceneRef.current?.setParticleTreeMode('ice');
+    sceneRef.current?.setCustomTreeStyle(DEFAULT_CUSTOM_TREE);
+    audioRef.current?.playSnowChime();
   }, []);
 
   const handleToggleRibbonLoop = useCallback(() => {
@@ -778,6 +860,12 @@ export default function App() {
         onToggleTreeLights={handleToggleTreeLights}
         particleTreeMode={particleTreeMode}
         onCycleParticleTree={handleCycleParticleTree}
+        onSetParticleTreeMode={handleSetParticleTreeMode}
+        customTree={customTree}
+        onUpdateCustomTree={handleUpdateCustomTree}
+        onUploadTopperPhoto={handleUploadTopperPhoto}
+        onRandomizeDualColor={handleRandomizeDualColor}
+        onResetCustomTree={handleResetCustomTree}
         ribbonLooping={ribbonLooping}
         onToggleRibbonLoop={handleToggleRibbonLoop}
         cinemaMode={cinemaMode}

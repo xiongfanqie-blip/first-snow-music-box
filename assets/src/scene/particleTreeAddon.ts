@@ -1,6 +1,34 @@
 import * as THREE from 'three';
 
 export type ParticleTreeMode = 'ice' | 'pink' | 'gold' | 'classic';
+export type TreeTopperStyle = 'star' | 'heart' | 'photo';
+
+export interface TreeCustomConfig {
+  primaryHex: string;
+  accentHex: string;
+  brightness: number;
+  flowSpeed: number;
+  treeScale: number;
+  topper: TreeTopperStyle;
+  snowIntensity: number;
+  syncAurora: boolean;
+}
+
+export interface TreeColorPreset {
+  id: string;
+  label: string;
+  primaryHex: string;
+  accentHex: string;
+}
+
+export const TREE_COLOR_PRESETS: TreeColorPreset[] = [
+  { id: 'ice', label: '冰晶极光', primaryHex: '#52d4ff', accentHex: '#e6f9ff' },
+  { id: 'pink', label: '樱花蜜桃', primaryHex: '#ff4da2', accentHex: '#ffd1ea' },
+  { id: 'gold', label: '香槟金翠', primaryHex: '#ffcc52', accentHex: '#70f5c8' },
+  { id: 'cyber', label: '赛博紫霓', primaryHex: '#9d4edd', accentHex: '#4cc9f0' },
+  { id: 'crimson', label: '圣诞红金', primaryHex: '#e63946', accentHex: '#ffd166' },
+  { id: 'aurora', label: '极光青粉', primaryHex: '#2ec4b6', accentHex: '#ff70a6' },
+];
 
 interface PaletteDef {
   deep: THREE.Color;
@@ -50,11 +78,20 @@ export class SnowGlobeParticleTree {
   private spiralCurve: THREE.CatmullRomCurve3;
   private starMat: THREE.MeshStandardMaterial;
   private starMesh: THREE.Mesh;
+  private heartMesh: THREE.Mesh;
+  private photoTopperGroup: THREE.Group;
+  private photoTopperMat: THREE.MeshBasicMaterial;
+  private photoTopperRingMat: THREE.MeshStandardMaterial;
+  private photoTopperTex: THREE.Texture | null = null;
   private treeLight: THREE.PointLight;
   private disposables: Array<{ dispose: () => void }> = [];
   private ignitionT = 0;
   private activePalette: Exclude<ParticleTreeMode, 'classic'> = 'ice';
   private loopFlow = true;
+  private brightness = 1.0;
+  private flowSpeed = 1.0;
+  private flowClock = 0;
+  private topperStyle: TreeTopperStyle = 'star';
 
   constructor(pixelRatio: number) {
     const TREE_H = 1.42;
@@ -141,13 +178,14 @@ export class SnowGlobeParticleTree {
         uPixelRatio: { value: Math.min(pixelRatio, 2) },
         uLitY: { value: 1.2 },
         uLoopFlow: { value: 1.0 },
+        uBrightness: { value: 1.0 },
         uColDeep: { value: p0.deep.clone() },
         uColMid: { value: p0.mid.clone() },
         uColTip: { value: p0.tip.clone() },
       },
       vertexShader: /* glsl */ `
         attribute float aRatio; attribute float aSize; attribute float aPhase; attribute float aHNorm;
-        uniform float uTime; uniform float uPixelRatio; uniform float uLitY; uniform float uLoopFlow;
+        uniform float uTime; uniform float uPixelRatio; uniform float uLitY; uniform float uLoopFlow; uniform float uBrightness;
         uniform vec3 uColDeep; uniform vec3 uColMid; uniform vec3 uColTip;
         varying vec3 vColor; varying float vAlpha; varying float vSpark;
         void main() {
@@ -162,8 +200,8 @@ export class SnowGlobeParticleTree {
           float tw = 0.66 + 0.34 * sin(uTime * 3.1 + aPhase);
           gl_PointSize = clamp(aSize * uPixelRatio * (14.8 / dist) * (0.65 + 0.48 * lit + wave * 0.55 + loopWave * 0.32), 1.8, 25.0);
           vec3 c = aRatio < 0.55 ? mix(uColDeep, uColMid, aRatio / 0.55) : mix(uColMid, uColTip, (aRatio - 0.55) / 0.45);
-          vColor = mix(uColDeep * 0.45, c * 1.72, lit) + vec3(0.85) * wave + mix(uColMid, vec3(1.0), 0.65) * loopWave * 0.55;
-          vAlpha = (0.20 + 0.62 * lit) * tw + wave * 0.45 + loopWave * 0.25;
+          vColor = (mix(uColDeep * 0.45, c * 1.72, lit) + vec3(0.85) * wave + mix(uColMid, vec3(1.0), 0.65) * loopWave * 0.55) * uBrightness;
+          vAlpha = clamp(((0.20 + 0.62 * lit) * tw + wave * 0.45 + loopWave * 0.25) * (0.55 + 0.45 * uBrightness), 0.0, 1.0);
           vSpark = step(1.9, aSize) * max(lit, max(wave, loopWave));
           gl_Position = projectionMatrix * mv;
         }
@@ -402,7 +440,65 @@ export class SnowGlobeParticleTree {
     this.starMesh = new THREE.Mesh(starGeo, this.starMat);
     this.starMesh.position.y = TREE_H + 0.17;
     this.group.add(this.starMesh);
-    this.disposables.push(starGeo, this.starMat);
+
+    // Optional 3D Heart Topper (shares starMat so it seamlessly follows custom colors)
+    const heartShape = new THREE.Shape();
+    heartShape.moveTo(0, -0.065);
+    heartShape.bezierCurveTo(0.075, -0.015, 0.105, 0.055, 0.052, 0.088);
+    heartShape.bezierCurveTo(0.022, 0.106, 0.0, 0.082, 0, 0.058);
+    heartShape.bezierCurveTo(0.0, 0.082, -0.022, 0.106, -0.052, 0.088);
+    heartShape.bezierCurveTo(-0.105, 0.055, -0.075, -0.015, 0, -0.065);
+    const heartGeo = new THREE.ExtrudeGeometry(heartShape, {
+      depth: 0.028,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+    });
+    heartGeo.center();
+    this.heartMesh = new THREE.Mesh(heartGeo, this.starMat);
+    this.heartMesh.position.y = TREE_H + 0.17;
+    this.heartMesh.visible = false;
+    this.group.add(this.heartMesh);
+
+    // Optional 3D Luminous Photo Medallion Topper (circular portrait + glowing gold/accent bevel ring)
+    this.photoTopperGroup = new THREE.Group();
+    this.photoTopperGroup.position.y = TREE_H + 0.21;
+    this.photoTopperGroup.visible = false;
+
+    const photoDiscGeo = new THREE.CircleGeometry(0.115, 48);
+    this.photoTopperMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+    });
+    const photoDiscMesh = new THREE.Mesh(photoDiscGeo, this.photoTopperMat);
+    photoDiscMesh.renderOrder = 6;
+    this.photoTopperGroup.add(photoDiscMesh);
+
+    const photoRingGeo = new THREE.TorusGeometry(0.118, 0.011, 14, 48);
+    this.photoTopperRingMat = new THREE.MeshStandardMaterial({
+      color: 0xffe4a8,
+      emissive: p0.emissive,
+      emissiveIntensity: 0.95,
+      metalness: 0.85,
+      roughness: 0.18,
+    });
+    const photoRingMesh = new THREE.Mesh(photoRingGeo, this.photoTopperRingMat);
+    this.photoTopperGroup.add(photoRingMesh);
+    this.group.add(this.photoTopperGroup);
+
+    // Preload default demo couple photo so switching to 'photo' topper shows an instant result
+    this.setTopperPhotoUrl('./demo-photos/photo_01.jpg');
+
+    this.disposables.push(
+      starGeo,
+      heartGeo,
+      photoDiscGeo,
+      photoRingGeo,
+      this.starMat,
+      this.photoTopperMat,
+      this.photoTopperRingMat
+    );
 
     this.flareMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -466,39 +562,119 @@ export class SnowGlobeParticleTree {
     if (replayIgnition) this.ignitionT = 0;
   }
 
+  public setCustomColors(primaryHex: string, accentHex: string, replayIgnition = false) {
+    const primary = new THREE.Color(primaryHex);
+    const accent = new THREE.Color(accentHex);
+    const deep = primary.clone().multiplyScalar(0.36);
+    const tip = accent.clone().lerp(new THREE.Color(0xffffff), 0.52);
+    const starCol = accent.clone().lerp(new THREE.Color(0xffffff), 0.28);
+
+    this.needleMat.uniforms.uColDeep.value.copy(deep);
+    this.needleMat.uniforms.uColMid.value.copy(primary);
+    this.needleMat.uniforms.uColTip.value.copy(tip);
+    this.ribbonMat.uniforms.uCol.value.copy(primary);
+    this.ribbon2Mat.uniforms.uCol.value.copy(accent);
+    this.cometOrbMat.uniforms.uCol.value.copy(accent);
+    this.trailMat.uniforms.uCol.value.copy(accent);
+    this.flareMat.uniforms.uCol.value.copy(accent);
+    this.starMat.color.copy(starCol);
+    this.starMat.emissive.copy(accent);
+    this.photoTopperRingMat.emissive.copy(accent);
+    this.treeLight.color.copy(primary);
+    if (replayIgnition) this.ignitionT = 0;
+  }
+
+  public setTopperPhotoUrl(url: string) {
+    const loader = new THREE.TextureLoader();
+    loader.load(url, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      // Center-crop square cover mapping so portraits never stretch inside the circular medallion
+      const img = tex.image as { width?: number; height?: number } | undefined;
+      if (img?.width && img?.height) {
+        const aspect = img.width / img.height;
+        if (aspect > 1) {
+          tex.repeat.set(1 / aspect, 1);
+          tex.offset.set((1 - 1 / aspect) / 2, 0);
+        } else if (aspect < 1) {
+          tex.repeat.set(1, aspect);
+          tex.offset.set(0, (1 - aspect) / 2);
+        }
+      }
+      tex.needsUpdate = true;
+      if (this.photoTopperTex) {
+        this.photoTopperTex.dispose();
+      }
+      this.photoTopperTex = tex;
+      this.photoTopperMat.map = tex;
+      this.photoTopperMat.needsUpdate = true;
+    });
+  }
+
+  public setCustomParams(params: {
+    brightness?: number;
+    flowSpeed?: number;
+    treeScale?: number;
+    topper?: TreeTopperStyle;
+  }) {
+    if (typeof params.brightness === 'number') {
+      this.brightness = Math.max(0.4, Math.min(2.2, params.brightness));
+      this.needleMat.uniforms.uBrightness.value = this.brightness;
+    }
+    if (typeof params.flowSpeed === 'number') {
+      this.flowSpeed = Math.max(0.2, Math.min(2.8, params.flowSpeed));
+    }
+    if (typeof params.treeScale === 'number') {
+      const s = Math.max(0.7, Math.min(1.25, params.treeScale));
+      this.group.scale.setScalar(s);
+    }
+    if (params.topper) {
+      this.topperStyle = params.topper;
+      this.starMesh.visible = params.topper === 'star';
+      this.heartMesh.visible = params.topper === 'heart';
+      this.photoTopperGroup.visible = params.topper === 'photo';
+    }
+  }
+
   public update(dt: number, elapsed: number) {
     if (!this.group.visible) return;
     this.ignitionT = Math.min(2.4, this.ignitionT + dt);
+    this.flowClock += dt * this.flowSpeed;
+    const t = this.flowClock;
     const prog = Math.min(1.0, this.ignitionT / 1.2);
-    this.needleMat.uniforms.uTime.value = elapsed;
+    this.needleMat.uniforms.uTime.value = t;
     this.needleMat.uniforms.uLitY.value = prog * 1.15;
-    this.treeLight.intensity = 1.45 * prog + Math.sin(elapsed * 2.4) * 0.14;
-    this.ribbonMat.uniforms.uTime.value = elapsed;
+    this.treeLight.intensity = (1.45 * prog + Math.sin(elapsed * 2.4) * 0.14) * this.brightness;
+    this.ribbonMat.uniforms.uTime.value = t;
     this.ribbonMat.uniforms.uProgress.value = prog;
-    this.ribbon2Mat.uniforms.uTime.value = elapsed;
+    this.ribbon2Mat.uniforms.uTime.value = t;
     this.ribbon2Mat.uniforms.uProgress.value = prog;
-    this.trailMat.uniforms.uTime.value = elapsed;
+    this.trailMat.uniforms.uTime.value = t;
     this.trailMat.uniforms.uProgress.value = prog;
 
     // Move the living 3D Comet Head Orb continuously along the spiral guide track (only when loopFlow is on)
-    const cometU = (elapsed * 0.34) % 1.0;
+    const cometU = (t * 0.34) % 1.0;
     if (this.loopFlow) {
       const cometPos = this.spiralCurve.getPointAt(cometU);
       this.cometOrbMesh.position.copy(cometPos);
       const orbVis = cometU <= prog ? 1.0 : 0.0;
-      this.cometOrbMat.uniforms.uInt.value = orbVis * (0.85 + 0.35 * Math.sin(elapsed * 9.0));
+      this.cometOrbMat.uniforms.uInt.value = orbVis * (0.85 + 0.35 * Math.sin(t * 9.0)) * this.brightness;
     }
 
-    // Apex star bursts softly each time a looping comet reaches the top (when loopFlow is on)
+    // Apex star/heart bursts softly each time a looping comet reaches the top (when loopFlow is on)
     const apexPulse =
       this.loopFlow && cometU > 0.88 ? Math.sin(((cometU - 0.88) / 0.12) * Math.PI) * 0.65 : 0.0;
-    this.flareMat.uniforms.uTime.value = elapsed;
-    this.flareMat.uniforms.uInt.value = Math.min(1.0, Math.max(0.0, (prog - 0.78) / 0.22)) * (1.0 + apexPulse);
-    this.starMat.emissiveIntensity = 1.15 + apexPulse * 1.1;
-    this.starMesh.rotation.y = elapsed * 0.65;
+    this.flareMat.uniforms.uTime.value = t;
+    this.flareMat.uniforms.uInt.value =
+      Math.min(1.0, Math.max(0.0, (prog - 0.78) / 0.22)) * (1.0 + apexPulse) * this.brightness;
+    this.starMat.emissiveIntensity = (1.15 + apexPulse * 1.1) * this.brightness;
+    this.photoTopperRingMat.emissiveIntensity = (0.95 + apexPulse * 0.8) * this.brightness;
+    this.starMesh.rotation.y = t * 0.65;
+    this.heartMesh.rotation.y = t * 0.65;
+    this.photoTopperGroup.rotation.y = Math.sin(t * 0.85) * 0.42;
   }
 
   public dispose() {
+    if (this.photoTopperTex) this.photoTopperTex.dispose();
     this.disposables.forEach((d) => d.dispose());
   }
 }

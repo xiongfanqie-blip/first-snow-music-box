@@ -32,7 +32,11 @@ import {
 } from './textures';
 import { computeCandleDynamics } from '../utils/candlePhysics';
 import type { PhotoFrameConfig } from '../utils/photoFrameStorage';
-import { SnowGlobeParticleTree, type ParticleTreeMode } from './particleTreeAddon';
+import {
+  SnowGlobeParticleTree,
+  type ParticleTreeMode,
+  type TreeCustomConfig,
+} from './particleTreeAddon';
 import { DEFAULT_ALBUM_PHOTOS, type AlbumPhotoItem } from './floatingAlbumAddon';
 import { SnowGlobeMagicEffects } from './magicEffectsAddon';
 import type { SimGestureState } from '../components/SimulatedGestureHud';
@@ -386,13 +390,7 @@ export class SnowGlobeScene {
     // Localized physically-decaying 1900K beeswax candlelight positioned at luminous soot belly
     this.candleLight = new THREE.PointLight(0xff8c2a, 2.85, 7.2, 2.0);
     this.candleLight.position.set(-2.77, 1.62, -0.314);
-    this.candleLight.castShadow = !this.isSoftwareGl;
-    this.candleLight.shadow.mapSize.set(1024, 1024);
-    this.candleLight.shadow.camera.near = 0.24;
-    this.candleLight.shadow.camera.far = 6.8;
-    this.candleLight.shadow.radius = 5.5;
-    this.candleLight.shadow.bias = -0.0012;
-    this.candleLight.shadow.normalBias = 0.024;
+    this.candleLight.castShadow = false;
     this.scene.add(this.candleLight);
 
     // Authentic recessed bottom-mounted 2700K warm-white SMD LED uplighting inside the frosted snow base
@@ -411,18 +409,11 @@ export class SnowGlobeScene {
     this.cabinHearthLight.position.set(0.42, 1.46, -0.06);
     this.scene.add(this.cabinHearthLight);
 
-    // Restrained dark-room motivated RectAreaLights on GPU for soft natural brass & glass reflections
+    // Soft cool/warm directional fill (avoids heavy LTC RectAreaLight HLSL compilation stall on D3D11)
     if (!this.isSoftwareGl) {
-      RectAreaLightUniformsLib.init();
-      const coolWindowRect = new THREE.RectAreaLight(0x88aad0, 0.36, 3.0, 4.0);
-      coolWindowRect.position.set(2.8, 3.6, -3.5);
-      coolWindowRect.lookAt(0, 1.5, 0);
-      this.scene.add(coolWindowRect);
-
-      const warmCandleRect = new THREE.RectAreaLight(0xffad5c, 0.42, 1.8, 2.2);
-      warmCandleRect.position.set(-3.4, 1.9, 1.4);
-      warmCandleRect.lookAt(0, 1.2, 0);
-      this.scene.add(warmCandleRect);
+      const coolWindowFill = new THREE.DirectionalLight(0x88aad0, 0.22);
+      coolWindowFill.position.set(2.8, 3.6, -3.5);
+      this.scene.add(coolWindowFill);
     }
 
     // 5. Build Hero Snow Globe + Photorealistic Tabletop Diorama
@@ -544,36 +535,10 @@ export class SnowGlobeScene {
     this.scene.add(this.windowSnowMesh);
     this.extraDisposables.push(flakeTex, flakeGeo, flakeMat, winFlakeGeo, winFlakeMat);
 
-    // 8. Medium-Format Film + Physically-Based GTAO (SSAO) Post-Processing on GPU
+    // 8. Medium-Format Film + Bloom Post-Processing on GPU (fast interactive startup, zero 30s GTAO shader stall)
     if (!this.isSoftwareGl) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-
-      // Physically-based Ground-Truth Screen-Space Ambient Occlusion (horizon-based + Poisson bilateral denoise)
-      this.gtaoPass = new OpaqueOnlyGTAOPass(this.scene, this.camera, width, height);
-      this.gtaoPass.output = GTAOPass.OUTPUT.Default;
-      this.gtaoPass.blendIntensity = 0.78;
-      this.gtaoPass.updateGtaoMaterial({
-        radius: 0.42,
-        distanceExponent: 1.85,
-        thickness: 1.0,
-        scale: 1.15,
-        samples: 16,
-        distanceFallOff: 0.88,
-      });
-      this.gtaoPass.updatePdMaterial({
-        lumaPhi: 10,
-        depthPhi: 2.0,
-        normalPhi: 3.0,
-        radius: 5,
-        radiusExponent: 1.6,
-        rings: 2,
-        samples: 12,
-      });
-      this.gtaoPass.setSceneClipBox(
-        new THREE.Box3(new THREE.Vector3(-4.6, -0.05, -2.5), new THREE.Vector3(4.6, 4.2, 2.5))
-      );
-      this.composer.addPass(this.gtaoPass);
 
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(width, height),
@@ -585,7 +550,6 @@ export class SnowGlobeScene {
       this.filmGradePass = new ShaderPass(Cinema35mmGradeShader);
       this.composer.addPass(this.filmGradePass);
       this.composer.addPass(new OutputPass());
-      this.renderer.compile(this.scene, this.camera);
     }
 
     // Bind events
@@ -768,6 +732,41 @@ export class SnowGlobeScene {
 
   public setParticleRibbonLoop(enabled: boolean) {
     this.particleTree?.setLoopFlow(enabled);
+  }
+
+  public setTopperPhotoUrl(url: string) {
+    this.particleTree?.setTopperPhotoUrl(url);
+  }
+
+  public setCustomTreeStyle(cfg: Partial<TreeCustomConfig>) {
+    if (cfg.primaryHex && cfg.accentHex) {
+      // Ensure particle tree is visible when user picks custom colors
+      if (this.particleTreeMode === 'classic') {
+        this.particleTreeMode = 'ice';
+        if (this.refs?.classicTreeGroup) this.refs.classicTreeGroup.visible = false;
+        if (this.particleTree) this.particleTree.group.visible = true;
+      }
+      this.particleTree?.setCustomColors(cfg.primaryHex, cfg.accentHex, false);
+      if (cfg.syncAurora !== false) {
+        this.magicEffects?.setAuroraColors(cfg.primaryHex, cfg.accentHex);
+      }
+    }
+    if (cfg.syncAurora === false) {
+      this.magicEffects?.resetAuroraColors();
+    }
+    this.particleTree?.setCustomParams({
+      brightness: cfg.brightness,
+      flowSpeed: cfg.flowSpeed,
+      treeScale: cfg.treeScale,
+      topper: cfg.topper,
+    });
+    if (typeof cfg.snowIntensity === 'number') {
+      const ratio = Math.max(0, Math.min(2.0, cfg.snowIntensity)) / 2.0;
+      const domeMax = this.domeSnowParticles.length;
+      const winMax = this.windowSnowSpeeds.length;
+      this.domeSnowMesh.count = Math.round(domeMax * Math.min(1, ratio * 1.15));
+      this.windowSnowMesh.count = Math.round(winMax * Math.min(1, ratio * 1.15));
+    }
   }
 
   public setAuroraFireworks(enabled: boolean) {
